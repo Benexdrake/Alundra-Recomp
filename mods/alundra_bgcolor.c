@@ -36,6 +36,10 @@ static uint32_t alundra_room_color(uint32_t sig) {
     case 0xA5781E10u: /* Gruft, zweite Map (2026-11-23): (0,8,0) */
     case 0x8A1528CFu: /* Raum 2026-11-23 (dunkler Raum mit Treppe): Nutzer-Farbe (0,8,0) */
     case 0x32F8209Eu: /* Raum 2026-11-23 (Steinraum mit Buch): Spiel-Clear (0,8,0) */
+    case 0x87344394u: /* kleiner Raum, Kamera 211,69 (2026-11-27): Screenshot (0,8,0) */
+    case 0xE6E6EB0Cu: /* Steinraum mit Buch und Sockeln (2026-11-28): Screenshot innen (0,8,0), Rand war (8,0,0) */
+    case 0xAE002EF1u: /* Raum 2026-11-28 (Kamera 0x35,0x4B): Nutzer-Farbe (0,8,0) */
+    case 0x4B0102AAu:/* Raum 2026-11-28 (Kamera 0x24B,0): Nutzer-Farbe (0,8,0) */
         return ALU_BG_GREEN;
     /* Mine (Phase 5): Die Wolken-/Schattenschicht dunkelt nur den 4:3-Teil ab. Alt-Mod: Aussenfuellung
      * (8,8,0) minus ~40 % Schwarz ergab praktisch (0,0,0). Der abgedunkelte Aussenton ist also Schwarz;
