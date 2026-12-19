@@ -1,3 +1,50 @@
+diff --git a/src/common/backends/imgui/runtime_ui_imgui.cpp b/src/common/backends/imgui/runtime_ui_imgui.cpp
+index a61bed9..5e011db 100644
+--- a/src/common/backends/imgui/runtime_ui_imgui.cpp
++++ b/src/common/backends/imgui/runtime_ui_imgui.cpp
+@@ -61,6 +61,22 @@ void value_text(RecompRuntimeUi *ui, const RecompRuntimeUiItem *item,
+     }
+ }
+ 
++/* Keyboard/pad navigation: when the selected entry changes and is not fully
++ * visible, scroll its window just far enough. Not done every frame, so the
++ * mouse wheel and scrollbar keep working; an entry that is already visible
++ * (e.g. selected by hover) is left where it is. Call right after the item. */
++void scroll_into_view_on_change(bool selected, size_t index, size_t *last) {
++    if (!selected) return;
++    const bool changed = *last != index;
++    *last = index;
++    if (!changed) return;
++    const ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
++    const float top = ImGui::GetWindowPos().y, bottom = top + ImGui::GetWindowHeight();
++    const float pad = ImGui::GetTextLineHeight();
++    if (mn.y < top + pad) ImGui::SetScrollHereY(0.0f);
++    else if (mx.y > bottom - pad) ImGui::SetScrollHereY(1.0f);
++}
++
+ void draw_sections(RecompRuntimeUi *ui, const LauncherTheme &theme,
+                    bool enter_on_click) {
+     for (size_t index = 0; index < ui->section_count; ++index) {
+@@ -68,6 +84,8 @@ void draw_sections(RecompRuntimeUi *ui, const LauncherTheme &theme,
+         const bool selected = index == ui->section_index;
+         const bool clicked = ImGui::Selectable(ui->sections[index], selected, 0,
+                                                ImVec2(0.0f, theme.row_height));
++        static size_t last_section = (size_t)-1;
++        scroll_into_view_on_change(selected, index, &last_section);
+         if ((clicked || ImGui::IsItemHovered()) &&
+             (index != ui->section_index || (clicked && enter_on_click))) {
+             const int was_in_section = ui->in_section;
+@@ -151,6 +169,10 @@ void draw_items(RecompRuntimeUi *ui, const LauncherTheme &theme,
+             if (item->type != RECOMP_RUNTIME_UI_INT)
+                 recomp_runtime_ui_adjust_current(ui, 1, 1, 0);
+         }
++        {
++            static size_t last_row = (size_t)-1;
++            scroll_into_view_on_change(selected, index, &last_row);
++        }
+         if (ImGui::IsItemHovered()) {
+             ui->row_index = index;
+             ui->in_section = 1;
 diff --git a/src/consoles/psx/psx_menu_provider.cpp b/src/consoles/psx/psx_menu_provider.cpp
 index a8f9032..f90f0df 100644
 --- a/src/consoles/psx/psx_menu_provider.cpp
@@ -116,3 +163,80 @@ index a8f9032..f90f0df 100644
      cfg.extra_items = g_items;
      cfg.extra_item_count = n;
      g_ui = recomp_runtime_ui_create_standard(&cfg);
+diff --git a/src/consoles/psx/psx_menu_provider_imgui.cpp b/src/consoles/psx/psx_menu_provider_imgui.cpp
+index cbcf214..e2d2728 100644
+--- a/src/consoles/psx/psx_menu_provider_imgui.cpp
++++ b/src/consoles/psx/psx_menu_provider_imgui.cpp
+@@ -30,6 +30,15 @@ bool g_gl_ready = false;
+ uint64_t g_last_ns = 0;
+ unsigned g_pad_held = 0;         // main thread
+ 
++// Mouse (window-relative 0..1, so it follows the draw size), posted by the
++// event thread under lock() and handed to ImGui in draw(). Until the mouse
++// moves there is no position, so hover never moves the selection by itself.
++bool g_mouse_valid = false;
++float g_mouse_nx = 0.0f, g_mouse_ny = 0.0f;
++unsigned g_mouse_buttons = 0;    // bit n: ImGui button n is down
++unsigned g_mouse_sent = 0;
++float g_wheel_y = 0.0f;
++
+ #if defined(LNG_SDL3)
+ constexpr unsigned kBack = 1u << SDL_GAMEPAD_BUTTON_BACK;
+ constexpr unsigned kL3 = 1u << SDL_GAMEPAD_BUTTON_LEFT_STICK;
+@@ -94,7 +103,32 @@ int sdl_event(const void *p) {
+         }
+         return 1;
+     }
+-    if (!open) return 0;
++    if (!open) { g_mouse_valid = false; g_mouse_buttons = 0; g_wheel_y = 0.0f; return 0; }
++    if (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
++        e.type == SDL_EVENT_MOUSE_BUTTON_UP) {
++        const SDL_WindowID id = e.type == SDL_EVENT_MOUSE_MOTION ? e.motion.windowID : e.button.windowID;
++        SDL_Window *win = SDL_GetWindowFromID(id);
++        int ww = 0, wh = 0;
++        if (win) SDL_GetWindowSize(win, &ww, &wh);
++        const float mx = e.type == SDL_EVENT_MOUSE_MOTION ? e.motion.x : e.button.x;
++        const float my = e.type == SDL_EVENT_MOUSE_MOTION ? e.motion.y : e.button.y;
++        if (ww > 0 && wh > 0) {
++            g_mouse_nx = mx / (float)ww;
++            g_mouse_ny = my / (float)wh;
++            g_mouse_valid = true;
++        }
++        if (e.type != SDL_EVENT_MOUSE_MOTION) {
++            const int b = e.button.button == SDL_BUTTON_LEFT ? 0
++                        : e.button.button == SDL_BUTTON_RIGHT ? 1
++                        : e.button.button == SDL_BUTTON_MIDDLE ? 2 : -1;
++            if (b >= 0) {
++                if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) g_mouse_buttons |= 1u << b;
++                else g_mouse_buttons &= ~(1u << b);
++            }
++        }
++        return 1;
++    }
++    if (e.type == SDL_EVENT_MOUSE_WHEEL) { g_wheel_y += e.wheel.y; return 1; }
+     switch (e.type) {  // the game sees no input while the menu is open
+     case SDL_EVENT_KEY_UP: case SDL_EVENT_TEXT_INPUT: case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+     case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP: case SDL_EVENT_MOUSE_WHEEL:
+@@ -124,9 +158,19 @@ void draw(int w, int h) {
+     ImGuiIO &io = ImGui::GetIO();
+     io.DisplaySize = ImVec2((float)w, (float)h);
+     io.DisplayFramebufferScale = ImVec2(1, 1);
+-    // Keyboard/controller driven: no mouse position, so hover never moves the
+-    // model's selection under the player.
+-    io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
++    // Keyboard/controller driven until the mouse moves: with no position,
++    // hover never moves the model's selection under the player.
++    if (g_mouse_valid) {
++        io.AddMousePosEvent(g_mouse_nx * (float)w, g_mouse_ny * (float)h);
++        for (int b = 0; b < 3; ++b) {
++            const unsigned bit = 1u << b;
++            if ((g_mouse_buttons ^ g_mouse_sent) & bit) io.AddMouseButtonEvent(b, (g_mouse_buttons & bit) != 0);
++        }
++        g_mouse_sent = g_mouse_buttons;
++        if (g_wheel_y != 0.0f) { io.AddMouseWheelEvent(0.0f, g_wheel_y); g_wheel_y = 0.0f; }
++    } else {
++        io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
++    }
+     const uint64_t now = SDL_GetPerformanceCounter();
+     const uint64_t frequency = SDL_GetPerformanceFrequency();
+     io.DeltaTime = g_last_ns && now > g_last_ns && frequency
