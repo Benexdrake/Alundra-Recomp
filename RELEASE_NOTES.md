@@ -1,5 +1,16 @@
 # Alundra Recompiled release notes
 
+## v2026-12-19 - North America (SLUS-00553)
+
+Same target as before: **Alundra - Definitive Edition v4 (USA)**, converted with `tools/make_us_disc.py`.
+
+- **In-game menu** (F10, Ctrl+L, or Select + L3 on a controller) with a *Mods* page (widescreen, HUD in corners, background colour, soft map edge, camera limit, side bars) and a *Cheats* page (infinite HP, infinite gilder). Mod switches apply with a quick restart when the menu closes. The menu also works with mouse, scroll bars and follows the controller cursor.
+- **Cheats are always off at a fresh start**, whatever they were set to last time. A restart from the menu keeps your choice.
+- **HUD fix:** the magic crystal (shows that magic can be used) is no longer hidden when the HUD is in the corners; it now sits behind the hearts.
+- Camera limit at the map edge in 16:9 and more per-room background colours.
+
+Save states from older builds may not load or may show stale HUD positions. Native memory-card saves are unaffected.
+
 ## v2026-11-26 - North America (SLUS-00553)
 
 Versions are now named by date. Same target as 0.2.0: **Alundra - Definitive Edition v4 (USA)**, converted with `tools/make_us_disc.py`.

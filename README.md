@@ -65,9 +65,13 @@ It checks the MD5 of the input and output and writes `game.bin` plus `Alundra.cu
 
 For a list of rooms/scenes that are meant to be shown in 4:3 only (no cutscene flag was found), black bars are drawn left and right in the topmost OT slot. Room list: see `mods/alundra_pillarbox.c`.
 
-### Cheat (feature `cheat_infinite_hp`)
+### Game menu (F10 / Ctrl+L / Select + L3)
 
-Test aid: keeps HP at the maximum. Off by default.
+Opens the in-game menu: display and audio settings, a *Mods* page with a switch per feature and a *Cheats* page. Mod switches take effect with a quick restart when the menu closes. Mouse, scroll bars and controller all work.
+
+### Cheats (features `cheat_infinite_hp`, `cheat_infinite_money`)
+
+Test aids: keep HP at the maximum and gilder at 9999. **Always off at a fresh start**, switched on in the menu (a restart from the menu keeps the choice). Infinite HP can also be toggled with L1 + R1 + Square once it is on.
 
 ### HUD in the screen corners (feature `hud_corners`)
 
@@ -81,7 +85,7 @@ Item slots bottom left, hearts top left, gilder bottom right. Handles the 10-HP 
 
 Sprite/object pop-in at the edges, dialogs with the new HUD, edge quad on outdoor maps with uniform grass. Interior rooms may have a different map width than 52. Not every room has been checked for the outside-of-map colour.
 
-Features: `widescreen`, `hud_corners`, `background_color`, `map_edge_fade`, `pillarbox`, `cheat_infinite_hp`. Each can be switched off in `mods/state.toml` (`[[feature]] id = "hud_corners"`, `enabled = false`).
+Features: `widescreen`, `hud_corners`, `background_color`, `map_edge_fade`, `pillarbox`, `camera_clamp`, `cheat_infinite_hp`, `cheat_infinite_money`. Each can be switched off in `mods/state.toml` (`[[feature]] id = "hud_corners"`, `enabled = false`).
 
 ### Map checklist (outside-of-map colour per room)
 
