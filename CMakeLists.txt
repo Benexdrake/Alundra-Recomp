@@ -21,6 +21,26 @@ project(Alundra LANGUAGES C CXX)
 # if(EXISTS "${PSXRECOMP_ROOT}/lib/recomp-net/CMakeLists.txt")
 #     set(PSX_NETPLAY ON CACHE BOOL "..." FORCE)
 # endif()
+# Lokaler Patch am Submodul recomp-ui: Mod-/Cheat-Zeilen im Spielmenue
+# (patches/recomp-ui-menu-mods.patch). Wird beim Konfigurieren angewendet,
+# falls er noch nicht drin ist.
+find_package(Git QUIET)
+set(_ALU_UI_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/patches/recomp-ui-menu-mods.patch")
+if(GIT_FOUND AND EXISTS "${_ALU_UI_PATCH}" AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/recomp-ui/src")
+    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${CMAKE_CURRENT_SOURCE_DIR}/recomp-ui"
+        apply --ignore-whitespace --check --reverse "${_ALU_UI_PATCH}"
+        RESULT_VARIABLE _alu_ui_applied OUTPUT_QUIET ERROR_QUIET)
+    if(NOT _alu_ui_applied EQUAL 0)
+        execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${CMAKE_CURRENT_SOURCE_DIR}/recomp-ui"
+            apply --ignore-whitespace "${_ALU_UI_PATCH}" RESULT_VARIABLE _alu_ui_rc)
+        if(_alu_ui_rc EQUAL 0)
+            message(STATUS "recomp-ui: Menue-Patch angewendet")
+        else()
+            message(WARNING "recomp-ui: Menue-Patch nicht anwendbar (Mod-/Cheat-Zeilen fehlen)")
+        endif()
+    endif()
+endif()
+
 set(PSX_SETUP_WIZARD ON CACHE BOOL
     "Advertise first-run setup wizard + Generate & rebuild in recomp-ui" FORCE)
 include("${PSXRECOMP_ROOT}/runtime/runtime.cmake")
