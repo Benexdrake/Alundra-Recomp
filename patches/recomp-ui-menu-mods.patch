@@ -1,0 +1,118 @@
+diff --git a/src/consoles/psx/psx_menu_provider.cpp b/src/consoles/psx/psx_menu_provider.cpp
+index a8f9032..f90f0df 100644
+--- a/src/consoles/psx/psx_menu_provider.cpp
++++ b/src/consoles/psx/psx_menu_provider.cpp
+@@ -17,6 +17,7 @@
+ #include "common/recomp_runtime_ui_internal.h"
+ 
+ #include <cstdio>
++#include <cstdlib>
+ #include <cstring>
+ 
+ namespace rui_psx {
+@@ -111,7 +112,37 @@ const RecompRuntimeUiItem g_session_rows[] = {
+      RECOMP_RUNTIME_UI_CHOICE, 0, 2, 1, kDitherChoices, 3, nullptr},
+ };
+ constexpr size_t kSessionRowCount = sizeof g_session_rows / sizeof g_session_rows[0];
+-RecompRuntimeUiItem g_items[sizeof g_extra / sizeof g_extra[0] + kSessionRowCount];
++// Mod rows: one switch per feature of the title's own mod packages (builtin
++// psx.* packages have their own rows). Cheats get their own section.
++constexpr int kMaxMods = 24;
++struct ModRow {
++    char key[16], package[RECOMP_LAUNCHER_MOD_ID_MAX], feature[RECOMP_LAUNCHER_MOD_ID_MAX];
++    char name[128], description[160];
++    int on;
++};
++ModRow g_mods[kMaxMods];
++int g_mod_count = 0;
++RecompLauncherCModProvider g_mod_provider{};
++bool g_have_mod_provider = false;
++RecompRuntimeUiItem g_items[sizeof g_extra / sizeof g_extra[0] + kSessionRowCount + kMaxMods];
++
++int mod_of(const RecompRuntimeUiItem *item) {
++    if (!item || !item->key || std::strncmp(item->key, "mod.", 4)) return -1;
++    const int i = std::atoi(item->key + 4);
++    return i >= 0 && i < g_mod_count ? i : -1;
++}
++// Re-read which features are switched on (the menu may have been open before).
++void refresh_mods() {
++    if (!g_have_mod_provider) return;
++    const int count = g_mod_provider.feature_count(g_mod_provider.ctx);
++    for (int i = 0; i < count; ++i) {
++        RecompLauncherCModFeature f{};
++        if (!g_mod_provider.feature_get(g_mod_provider.ctx, i, &f)) continue;
++        for (int m = 0; m < g_mod_count; ++m)
++            if (!std::strcmp(g_mods[m].package, f.package_id) && !std::strcmp(g_mods[m].feature, f.id))
++                g_mods[m].on = f.enabled ? 1 : 0;
++    }
++}
+ 
+ #if defined(PSX_MENU_HOST_HAS_SESSION)
+ bool has_session() { return g_host && g_host->session_get && g_host->session_set && g_host->session_enabled; }
+@@ -164,6 +195,7 @@ void apply_video() {
+ }
+ 
+ int cb_get(void *, const RecompRuntimeUiItem *item, int *out) {
++    if (const int m = mod_of(item); m >= 0) { *out = g_mods[m].on; return 1; }
+ #if defined(PSX_MENU_HOST_HAS_SESSION)
+     if (const int s = session_of(item)) return has_session() ? g_host->session_get(s, out) : 0;
+ #endif
+@@ -181,6 +213,16 @@ int cb_get(void *, const RecompRuntimeUiItem *item, int *out) {
+ }
+ 
+ int cb_set(void *, const RecompRuntimeUiItem *item, int v) {
++    if (const int m = mod_of(item); m >= 0) {
++        if (!g_host || !g_host->mod_set || netplay()) { status("Unavailable online"); return 0; }
++        const int live = g_host->mod_set(g_mods[m].package, g_mods[m].feature, nullptr, v ? "true" : "false");
++        g_mods[m].on = v ? 1 : 0;
++        if (!live) {
++            g_restart |= kSessionRestart;
++            status("Applies with a quick restart when you close the menu");
++        }
++        return 1;
++    }
+ #if defined(PSX_MENU_HOST_HAS_SESSION)
+     if (const int s = session_of(item)) {
+         const int rc = has_session() ? g_host->session_set(s, v) : 0;
+@@ -300,6 +342,7 @@ void cb_visibility(void *, int open) {
+         if (g_host->video_get) g_host->video_get(&g_video);
+         g_restart = 0;
+         g_restart_armed = false;
++        refresh_mods();
+         const int mounted = g_host->disc_mounted ? g_host->disc_mounted() : 0;
+         g_disc = mounted > 0 ? mounted : 1;
+         if (disc_count() > 1) std::snprintf(g_subtitle, sizeof g_subtitle, "Mounted: Disc %d", mounted);
+@@ -380,6 +423,33 @@ int p_attach(void *, void *, void *, const PsxMenuHost *host) {
+         for (size_t i = LOOK_FIRST; i < kSessionRowCount; ++i) g_items[n++] = g_session_rows[i];
+ #endif
+     }
++    g_mod_count = 0;
++    g_have_mod_provider = false;
++    if (gi.mods && gi.mods->feature_count && gi.mods->feature_get && host->mod_set) {
++        g_mod_provider = *gi.mods;
++        g_have_mod_provider = true;
++        const int count = gi.mods->feature_count(gi.mods->ctx);
++        // cheats last, so the game's own features come first
++        for (int pass = 0; pass < 2; ++pass)
++            for (int i = 0; i < count && g_mod_count < kMaxMods; ++i) {
++                RecompLauncherCModFeature f{};
++                if (!gi.mods->feature_get(gi.mods->ctx, i, &f)) continue;
++                if (!std::strncmp(f.package_id, "psx.", 4) || f.has_error) continue;
++                const bool cheat = !std::strncmp(f.id, "cheat", 5);
++                if (cheat != (pass == 1)) continue;
++                ModRow &r = g_mods[g_mod_count];
++                std::snprintf(r.key, sizeof r.key, "mod.%d", g_mod_count);
++                std::snprintf(r.package, sizeof r.package, "%s", f.package_id);
++                std::snprintf(r.feature, sizeof r.feature, "%s", f.id);
++                std::snprintf(r.name, sizeof r.name, "%s", f.name);
++                std::snprintf(r.description, sizeof r.description, "%s", f.description);
++                r.on = f.enabled ? 1 : 0;
++                RecompRuntimeUiItem item = {r.key, cheat ? "Cheats" : "Mods", r.name, r.description,
++                    RECOMP_RUNTIME_UI_BOOL, 0, 1, 1, nullptr, 0, nullptr};
++                g_items[n++] = item;
++                ++g_mod_count;
++            }
++    }
+     cfg.extra_items = g_items;
+     cfg.extra_item_count = n;
+     g_ui = recomp_runtime_ui_create_standard(&cfg);
