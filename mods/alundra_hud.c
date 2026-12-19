@@ -93,6 +93,29 @@ static void alundra_hud_prescan(int* has_stone, int32_t* gil_right) {
     }
 }
 
+/* Magic crystal (shows that magic is usable): 8x16 sprite, clut 31058 like the
+ * "/N" glyphs, original x 0xD0..0xEF. It must not be hidden with the glyphs;
+ * it is placed right behind the hearts. This returns the right edge of the
+ * hearts in ORIGINAL coordinates (heart sprites 8x8, texture v=56, u=112/136). */
+static int32_t alundra_hud_hearts_right(void) {
+    int32_t right = 0;
+    uint32_t a = ALU_HUD_LO;
+    while (a < ALU_HUD_HI) {
+        uint32_t tag = psx_mod_read_word(a);
+        uint32_t n = tag >> 24;
+        if (n == 4u && (psx_mod_read_word(a + 4u) >> 24) == 0x65u &&
+            (psx_mod_read_word(a + 16u) == 0x00080008u)) {
+            uint32_t uv = psx_mod_read_word(a + 12u) & 0xFFFFu;
+            int32_t x = (int16_t)psx_mod_read_half(a + 8u);
+            int32_t y = (int16_t)psx_mod_read_half(a + 10u);
+            if ((uv == ((56u << 8) | 112u) || uv == ((56u << 8) | 136u)) &&
+                x >= 0x68 && x < 0xF0 && y >= 0 && y < 0x40 && x + 8 > right) right = x + 8;
+        }
+        a += (n == 4u || n == 8u) ? 4u + 4u * n : 4u;
+    }
+    return right;
+}
+
 /* Stale-layout override. When max HP rises from 10 to 11 (HP stone pickup) the
  * game switches the stone/heart packets to texture "visible" but only rewrites
  * their positions the next time the HUD slides (start menu): the stone stays
@@ -137,6 +160,7 @@ static void alundra_hud_post(struct CPUState* cpu, uint32_t address) {
     /* gilder: right edge exactly ALU_HUD_EDGE from the wide view edge */
     int32_t gil_dx = gil_right ? (320 - ALU_HUD_EDGE - gil_right) + m : m;
     int stale = alundra_hud_layout_stale(has_stone);
+    int32_t hearts_right = alundra_hud_hearts_right();
         uint32_t a = ALU_HUD_LO;
     while (a < ALU_HUD_HI) {
         uint32_t tag = psx_mod_read_word(a);
@@ -150,6 +174,14 @@ static void alundra_hud_post(struct CPUState* cpu, uint32_t address) {
             int32_t x = (int16_t)psx_mod_read_half(a + 8u);
             int32_t y = (int16_t)psx_mod_read_half(a + 10u);
             int32_t tx, ty;
+            /* Repair: a save state taken with an older version of this hook holds the magic
+             * crystal parked at y = 16 - 400 and our undo table does not know it. The game
+             * does not rewrite that packet, so bring it back to the HUD row. */
+            if (verts == 1 && cmd == 0x65u && x >= 0xD0 && x < 0xF0 && y == 16 - 400 && !hidden &&
+                (psx_mod_read_word(a + 12u) >> 16) == 31058u) {
+                y = 16;
+                psx_mod_write_half(a + 10u, (uint16_t)y);
+            }
             if (stale && verts == 1 && cmd == 0x65u && alundra_hud_slot_target(a, m, &tx, &ty)) {
                 int dx = hidden ? 0 : (int)(tx - x);
                 int dy = hidden ? -400 : (int)(ty - y);
@@ -176,6 +208,12 @@ static void alundra_hud_post(struct CPUState* cpu, uint32_t address) {
                 int dx, dy;
                 if (hidden)         { dx = 0;                           dy = -400; }
                 else if (x < 0x68)  { dx = -m;                          dy = ALU_HUD_BOTTOM_ITEMS; } /* item slots */
+                else if (verts == 1 && x >= 0xD0 && x < 0xF0 && (psx_mod_read_word(a + 12u) >> 16) == 31058u) {
+                    /* magic crystal: right behind the hearts */
+                    int32_t hdx = -m - ALU_HUD_HEART_SHIFT - (has_stone ? 0 : 16);
+                    dx = hearts_right ? (hearts_right + hdx + 8 - x) : (hdx);
+                    dy = 0;
+                }
                 else if (verts == 1 && x < 0xF0 && (psx_mod_read_word(a + 12u) >> 16) == 31058u) {
                     dx = 0; dy = -400; /* "/N" max-heart glyphs: not shown */
                 }
