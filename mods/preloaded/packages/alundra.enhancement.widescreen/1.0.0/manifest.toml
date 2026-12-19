@@ -24,7 +24,7 @@ id = "alundra.widescreen"
 
 [[feature]]
 id = "hud_corners"
-name = "HUD in Bildschirmecken"
+name = "HUD in screen corners"
 description = "Moves the HUD to the screen corners in 16:9 (hearts top left, items bottom left, gilder bottom right). Needs Widescreen."
 group = "Visual"
 channel = "experimental"
@@ -36,7 +36,7 @@ id = "alundra.hud"
 
 [[feature]]
 id = "background_color"
-name = "Hintergrundfarbe"
+name = "Background colour"
 description = "Fills the area outside the map/overlay with the room's background colour in 16:9."
 group = "Visual"
 channel = "experimental"
@@ -48,7 +48,7 @@ id = "alundra.bgcolor"
 
 [[feature]]
 id = "map_edge_fade"
-name = "Weicher Kartenrand"
+name = "Soft map edge"
 description = "Soft fade at the left and right map edge in 16:9."
 group = "Visual"
 channel = "experimental"
@@ -60,7 +60,7 @@ id = "alundra.edgefade"
 
 [[feature]]
 id = "camera_clamp"
-name = "Kamera am Kartenrand begrenzen"
+name = "Limit camera at map edge"
 description = "Keeps the camera inside the map in 16:9 (no view past the map edge) in rooms with a known edge. Replaces the soft edge fade there."
 group = "Visual"
 channel = "experimental"
@@ -72,7 +72,7 @@ id = "alundra.camclamp"
 
 [[feature]]
 id = "pillarbox"
-name = "Schwarze Seitenbalken (4:3-Szenen)"
+name = "Black side bars (4:3 scenes)"
 description = "Black bars left and right in selected scenes that should only show 4:3."
 group = "Visual"
 channel = "experimental"
@@ -84,8 +84,8 @@ id = "alundra.pillarbox"
 
 [[feature]]
 id = "cheat_infinite_hp"
-name = "Cheat: Unendlich HP"
-description = "Testhilfe: haelt die HP jederzeit auf dem Maximum."
+name = "Cheat: Infinite HP"
+description = "Test aid: keeps HP at the maximum at all times."
 group = "Cheats"
 channel = "experimental"
 default_enabled = false
@@ -96,8 +96,8 @@ id = "alundra.cheat_hp"
 
 [[feature]]
 id = "cheat_infinite_money"
-name = "Cheat: Unendlich Gilder"
-description = "Testhilfe: haelt die Gilder auf 9999."
+name = "Cheat: Infinite gilder"
+description = "Test aid: keeps gilder at 9999."
 group = "Cheats"
 channel = "experimental"
 default_enabled = false
